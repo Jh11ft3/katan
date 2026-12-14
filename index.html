@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>卡痰 · 咯痰第一小学大作战</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; overscroll-behavior:none; touch-action:none; background:#0b1c2e; font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif; user-select:none; }
+  #game { position:fixed; inset:0; display:block; }
+  /* ===== 准星 ===== */
+  #crosshair { position:fixed; left:50%; top:50%; width:18px; height:18px; transform:translate(-50%,-50%); pointer-events:none; z-index:20; }
+  #crosshair::before,#crosshair::after { content:""; position:absolute; background:rgba(255,255,255,.85); }
+  #crosshair::before { left:50%; top:0; width:2px; height:100%; transform:translateX(-50%); }
+  #crosshair::after { top:50%; left:0; height:2px; width:100%; transform:translateY(-50%); }
+  /* ===== HUD ===== */
+  .hud { position:fixed; z-index:15; color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.7); }
+  #healthWrap { left:18px; bottom:20px; width:240px; }
+  #healthBar { width:100%; height:16px; background:rgba(0,0,0,.45); border-radius:10px; overflow:hidden; border:1px solid rgba(255,255,255,.35); }
+  #healthFill { height:100%; width:100%; background:linear-gradient(90deg,#39e75f,#9be15d); transition:width .2s; }
+  #hpText { font-size:12px; margin-bottom:4px; letter-spacing:1px; }
+  #stars { left:18px; top:18px; font-size:26px; letter-spacing:3px; color:#ffd233; text-shadow:0 0 8px rgba(255,180,0,.8); }
+  #score { right:18px; top:18px; text-align:right; font-size:15px; line-height:1.7; }
+  #score b { font-size:24px; color:#ffd233; }
+  #cooldown { left:18px; bottom:64px; font-size:13px; }
+  #cdBar { width:160px; height:8px; background:rgba(0,0,0,.45); border-radius:6px; overflow:hidden; margin-top:3px; }
+  #cdFill { height:100%; width:100%; background:#7fe06a; }
+  #minimap { right:18px; bottom:18px; width:168px; height:168px; border-radius:12px; border:2px solid rgba(255,255,255,.4); background:rgba(20,40,30,.55); }
+  #hint { left:50%; bottom:14px; transform:translateX(-50%); font-size:13px; background:rgba(0,0,0,.45); padding:7px 16px; border-radius:20px; white-space:nowrap; }
+  #toast { left:50%; top:22%; transform:translateX(-50%); font-size:22px; font-weight:800; color:#a6ff7a; opacity:0; transition:opacity .25s; text-align:center; }
+  #mission { left:50%; top:70px; transform:translateX(-50%); font-size:14px; background:rgba(0,0,0,.4); padding:6px 14px; border-radius:14px; }
+  /* ===== 开始 / 结束界面 ===== */
+  .overlay { position:fixed; inset:0; z-index:50; display:flex; flex-direction:column; align-items:center; justify-content:center; background:radial-gradient(circle at 50% 35%,rgba(20,60,90,.85),rgba(5,15,28,.95)); color:#fff; text-align:center; padding:24px; }
+  .overlay h1 { font-size:46px; letter-spacing:4px; margin-bottom:10px; background:linear-gradient(90deg,#ffe45c,#ff9d2e); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .overlay h2 { font-size:18px; font-weight:400; color:#cfe6ff; margin-bottom:26px; }
+  .overlay .keys { font-size:15px; line-height:2.1; color:#e8f2ff; margin-bottom:28px; }
+  .overlay .keys b { color:#ffd233; }
+  .btn { font-size:20px; padding:13px 46px; border-radius:30px; border:none; cursor:pointer; background:linear-gradient(90deg,#ffcf3d,#ff8a2b); color:#3a2200; font-weight:800; box-shadow:0 6px 20px rgba(255,150,40,.4); }
+  .btn:active { transform:scale(.96); }
+  #endScreen { display:none; }
+  #endScore { font-size:30px; color:#ffd233; margin:14px 0; }
+  .hidden { display:none !important; }
+  body.aiming #crosshair::before, body.aiming #crosshair::after { background:#ff5a3a; }
+  body.aiming #cdFill { background:#ff8a3a !important; }
+  body.aiming #cooldown { color:#ffd27a; }
+  #faceRef { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
+  /* ===== 触屏控件（仅手机显示）===== */
+  .touch-ui { display:none; }
+  body.touch .touch-ui { display:block; }
+  #joyBase { position:fixed; left:26px; bottom:108px; width:124px; height:124px; border-radius:50%;
+    background:rgba(255,255,255,.14); border:2px solid rgba(255,255,255,.35); z-index:30; touch-action:none; }
+  #joyKnob { position:absolute; left:50%; top:50%; width:58px; height:58px; margin:-29px 0 0 -29px;
+    border-radius:50%; background:rgba(255,210,51,.85); box-shadow:0 2px 10px rgba(0,0,0,.3); }
+  #slimeBtn { position:fixed; right:28px; bottom:118px; width:100px; height:100px; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#a8e06f,#55942f); color:#fff; font-size:17px; font-weight:800;
+    z-index:30; touch-action:none; border:3px solid rgba(255,255,255,.45); box-shadow:0 4px 16px rgba(60,120,30,.5); }
+  #jumpBtn { position:fixed; right:150px; bottom:130px; width:64px; height:64px; border-radius:50%;
+    background:rgba(255,255,255,.25); color:#fff; font-size:15px; font-weight:700; z-index:30; touch-action:none;
+    border:2px solid rgba(255,255,255,.4); }
+  @media (max-width:760px){
+    #minimap { width:120px; height:120px; }
+    #score { font-size:12px; } #score b{ font-size:18px; }
+    #healthWrap { width:170px; } #stars { font-size:20px; }
+    #hint { font-size:11px; bottom:8px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<img id="faceRef" src="face.jpg" alt="">
+<audio id="aimSnd" src="heer.m4a" preload="auto" loop></audio>
+<audio id="fireSnd" src="tui.m4a" preload="auto"></audio>
+
+<div id="crosshair"></div>
+<div id="joyBase" class="touch-ui"><div id="joyKnob"></div></div>
+<button id="slimeBtn" class="touch-ui">按住发射</button>
+<button id="jumpBtn" class="touch-ui">跳</button>
+<div id="stars" class="hud"></div>
+<div id="score" class="hud">粘痰命中 <b id="hitN">0</b><br>收集 <b id="pickN">0</b> / 8</div>
+<div id="healthWrap" class="hud"><div id="hpText">生命值</div><div id="healthBar"><div id="healthFill"></div></div></div>
+<div id="cooldown" class="hud">大粘痰 <div id="cdBar"><div id="cdFill"></div></div></div>
+<canvas id="minimap" width="168" height="168" class="hud"></canvas>
+<div id="hint" class="hud">长按左键/空格瞄准，松手发射 · WASD移动 · 鼠标转视角 · Shift冲刺 · C跳跃</div>
+<div id="toast" class="hud"></div>
+<div id="mission" class="hud">任务：甩大粘痰糊住老师同学的脸，收集8本发光作业本！</div>
+
+<div id="startScreen" class="overlay">
+  <h1>卡痰 · 咯痰第一小学大作战</h1>
+  <h2>开放世界校园沙盒 · 地图：咯痰第一小学 + 周边街区</h2>
+  <div class="keys">
+    <b>W A S D</b> 移动　<b>鼠标</b> 转动视角　<b>长按左键 / 空格</b> 瞄准，<b>松手</b> 发射「大粘痰」糊脸<br>
+    <b>Shift</b> 冲刺逃跑　<b>C</b> 跳跃　<b>Esc</b> 释放鼠标<br>
+    被糊脸的人会报警，通缉星上升，老师保安会追你；甩开或等星星消退即可。
+  </div>
+  <button class="btn" id="startBtn">进入校园</button>
+</div>
+
+<div id="endScreen" class="overlay">
+  <h1>被抓了！</h1>
+  <div id="endScore"></div>
+  <button class="btn" id="retryBtn">重生再闹一次</button>
+</div>
+
+<script type="module">
+import * as THREE from 'https://fastly.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+/* ============================================================
+   基础场景
+============================================================ */
+const renderer = new THREE.WebGLRenderer({canvas:document.getElementById('game'), antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xbfe3ff);
+scene.fog = new THREE.Fog(0xbfe3ff, 120, 360);
+
+const camera = new THREE.PerspectiveCamera(62, innerWidth/innerHeight, .1, 800);
+
+const hemi = new THREE.HemisphereLight(0xffffff,0x88aa77,.9);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff3d6,1.5);
+sun.position.set(80,140,60);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-160; sun.shadow.camera.right=160;
+sun.shadow.camera.top=160; sun.shadow.camera.bottom=-160;
+sun.shadow.camera.far=400;
+scene.add(sun);
+
+addEventListener('resize',()=>{ renderer.setSize(innerWidth,innerHeight); camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); });
+
+/* ============================================================
+   材质 / 工具
+============================================================ */
+const M = {
+  grass:new THREE.MeshLambertMaterial({color:0x6fbf52}),
+  grassDark:new THREE.MeshLambertMaterial({color:0x57a043}),
+  road:new THREE.MeshLambertMaterial({color:0x4a4d52}),
+  sidewalk:new THREE.MeshLambertMaterial({color:0xb9b3a6}),
+  track:new THREE.MeshLambertMaterial({color:0xd9603a}),
+  wall:new THREE.MeshLambertMaterial({color:0xe9e2d0}),
+  roof:new THREE.MeshLambertMaterial({color:0x9aa6ad}),
+  brick:new THREE.MeshLambertMaterial({color:0xc98f6a}),
+  cream:new THREE.MeshLambertMaterial({color:0xf2e6c8}),
+  glass:new THREE.MeshLambertMaterial({color:0x8fc7e8}),
+  trunk:new THREE.MeshLambertMaterial({color:0x8a5a33}),
+  leaf:new THREE.MeshLambertMaterial({color:0x3f9b4a}),
+  tree2:new THREE.MeshLambertMaterial({color:0x55b35a}),
+  lamp:new THREE.MeshLambertMaterial({color:0x33363b}),
+  flower:new THREE.MeshLambertMaterial({color:0xff7aa8}),
+  yellow:new THREE.MeshLambertMaterial({color:0xffd233}),
+};
+function box(w,h,d,mat,x,y,z,opt={}){
+  const g=new THREE.BoxGeometry(w,h,d); const m=new THREE.Mesh(g,mat);
+  m.position.set(x,y,z); m.castShadow=true; m.receiveShadow=true;
+  if(opt.ry) m.rotation.y=opt.ry;
+  scene.add(m);
+  return m;
+}
+const colliders=[]; // {x1,x2,z1,z2}
+function addCol(x,z,w,d){ colliders.push({x1:x-w/2,x2:x+w/2,z1:z-d/2,z2:z+d/2}); }
+function canvasTex(draw,w=256,h=128){
+  const c=document.createElement('canvas'); c.width=w; c.height=h; const ctx=c.getContext('2d');
+  draw(ctx,w,h);
+  const t=new THREE.CanvasTexture(c); t.anisotropy=4; return t;
+}
+
+/* ============================================================
+   地面 + 大地图：校园（逸阳梅江湾小学）+ 周边街区
+   世界范围约 420 x 420
+============================================================ */
+// 大草地底色
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(460,460),M.grass);
+ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
+
+// ---- 校园院落 中心区域 x:-70~70, z:-70~70 ----
+// 校园内部操场地砖
+box(150,0.2,150,M.grassDark,0,0.1,0);
+// 围墙（四周围合，南侧留校门缺口）
+const WALL=2.6, WT=0.5;
+function wallRun(x,z,w,d){ box(w,WALL,d,M.wall,x,WALL/2,z); addCol(x,z,w,d); }
+wallRun(0, 75, 150, WT);            // 北墙
+wallRun(0,-75, 150, WT);            // 南墙（后留口）
+wallRun(-75,0,WT,150);              // 西墙
+wallRun( 75,0,WT,150);              // 东墙
+// 校门缺口两侧门墩 + 门卫室
+wallRun(-14,-75,18,WT); wallRun(14,-75,18,WT);
+box(6,3.2,5,M.cream,-22,1.6,-72); addCol(-22,-72,6,5);  // 东门卫室
+box(6,3.2,5,M.cream, 22,1.6,-72); addCol( 22,-72,6,5);
+// 校门横幅招牌
+const gateSign=canvasTex((ctx,w,h)=>{ ctx.fillStyle='#1e6b3a'; ctx.fillRect(0,0,w,h); ctx.fillStyle='#fff'; ctx.font='bold 44px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('咯痰第一小学',w/2,h/2); });
+const gs=box(16,2.6,0.4,new THREE.MeshLambertMaterial({map:gateSign}),0,3.6,-76.5);
+
+// ---- 主体教学楼：3层 U型，位于校园北侧 ----
+function building(x,z,w,d,floors,mat){
+  const fh=3.2; const h=floors*fh;
+  box(w,h,d,mat,x,h/2,z); addCol(x,z,w,d);
+  // 窗户带
+  for(let f=0;f<floors;f++){
+    const wy=f*fh+1.7;
+    const win=box(w-2,1.2,0.3,M.glass,x,wy,z+d/2+0.15);
+    win.castShadow=false;
+  }
+  box(w+1,0.8,d+1,M.roof,x,h+0.4,z);
+}
+building(0,48,86,14,3,M.cream);          // 主教学楼（3层框架）
+building(-38,18,24,16,2,M.brick);         // 多功能报告厅
+building( 38,18,26,18,2,M.cream);       // 风雨操场
+
+// ---- 200米环形跑道 + 足球场（校园南部）----
+const trackRing=new THREE.Mesh(new THREE.RingGeometry(26,33,64),M.track);
+trackRing.rotation.x=-Math.PI/2; trackRing.position.set(0,0.25,-28); trackRing.receiveShadow=true; scene.add(trackRing);
+const field=new THREE.Mesh(new THREE.CircleGeometry(26,48),M.grass);
+field.rotation.x=-Math.PI/2; field.position.set(0,0.22,-28); field.receiveShadow=true; scene.add(field);
+// 跑道白线
+const trackLine=new THREE.Mesh(new THREE.RingGeometry(32.6,33,64),new THREE.MeshLambertMaterial({color:0xffffff}));
+trackLine.rotation.x=-Math.PI/2; trackLine.position.set(0,0.28,-28); scene.add(trackLine);
+
+// ---- 升旗台 + 国旗 ----
+box(8,0.6,8,M.sidewalk,0,0.3,10); addCol(0,10,8,8);
+const pole=new THREE.Mesh(new THREE.CylinderGeometry(.12, .12, 9, 8),M.lamp);
+pole.position.set(0,4.8,10); pole.castShadow=true; scene.add(pole);
+const flagTex=canvasTex((ctx,w,h)=>{ ctx.fillStyle='#d8241c'; ctx.fillRect(0,0,w,h); ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(w*0.28,h*0.32,14,0,7); ctx.fill(); });
+const flag=new THREE.Mesh(new THREE.PlaneGeometry(3.2,2),new THREE.MeshLambertMaterial({map:flagTex,side:THREE.DoubleSide}));
+flag.position.set(1.7,8,10); scene.add(flag);
+
+// ---- 花坛 / 长椅 / 宣传栏 / 树阵 ----
+function flowerBed(x,z,r){
+  const g=new THREE.Mesh(new THREE.CylinderGeometry(r,r,0.4,20),M.brick); g.position.set(x,0.2,z); g.receiveShadow=true; g.castShadow=true; scene.add(g);
+  for(let i=0;i<10;i++){ const a=i/10*Math.PI*2; const f=new THREE.Mesh(new THREE.SphereGeometry(.35,8,8),M.flower); f.position.set(x+Math.cos(a)*r*0.7,0.7,z+Math.sin(a)*r*0.7); scene.add(f);}
+  addCol(x,z,r*2,r*2);
+}
+flowerBed(-50,-55,3); flowerBed(50,-55,3); flowerBed(-52,34,2.4); flowerBed(52,34,2.4);
+function bench(x,z,ry){ const b=box(3,0.5,0.8,M.brick,x,0.5,z,{ry}); addCol(x,z,3,0.8); }
+bench(-10,20,.3); bench(10,20,-.3); bench(-30,-10,0); bench(30,-10,0);
+
+function tree(x,z,s=1){
+  const g=new THREE.Group();
+  const t=new THREE.Mesh(new THREE.CylinderGeometry(.3*s,.4*s,3*s,7),M.trunk); t.position.y=1.5*s; t.castShadow=true; g.add(t);
+  const c=new THREE.Mesh(new THREE.SphereGeometry(2*s,10,10),M.leaf); c.position.y=3.6*s; c.castShadow=true; g.add(c);
+  g.position.set(x,0,z); scene.add(g);
+  addCol(x,z,1.4*s,1.4*s);
+}
+// 院内树阵
+[[-65,60],[-55,60],[-45,60],[45,60],[55,60],[65,60],[-65,-5],[-65,-30],[65,-5],[65,-30],[-20,-58],[20,-58]].forEach(p=>tree(p[0],p[1],1));
+
+// ============ 校外：常德道（东西向沥青马路，南门外） ============
+box(460,0.2,16,M.road,0,-0.05,-100); // 常德道主路
+// 车道线
+for(let x=-220;x<=220;x+=12){ box(5,0.05,.5,new THREE.MeshLambertMaterial({color:0xf2f2f2}),x,0.06,-100); }
+// 斑马线（校门正对）
+for(let i=-3;i<=3;i++){ box(1,0.05,1.1,M.sidewalk,0,0.06,-88+i*1.6); }
+// 两侧人行道
+box(460,0.15,8,M.sidewalk,0,0.03,-88);
+box(460,0.15,8,M.sidewalk,0,0.03,-112);
+
+// 行道树 + 路灯 沿常德道
+for(let x=-200;x<=200;x+=18){ tree(x,-84,1.1); tree(x,-116,1.1); lampPost(x,-90); lampPost(x,-110); }
+function lampPost(x,z){
+  const p=new THREE.Mesh(new THREE.CylinderGeometry(.12,.15,5,6),M.lamp); p.position.set(x,2.5,z); scene.add(p);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.4,8,8),new THREE.MeshLambertMaterial({color:0xfff2b0})); head.position.set(x,5,z); scene.add(head);
+}
+
+// ---- 周边居民楼 / 商铺（四周） ----
+function apt(x,z,w,h,d,color){
+  const mat=new THREE.MeshLambertMaterial({color});
+  box(w,h,d,mat,x,h/2,z); addCol(x,z,w,d);
+  box(w+1,0.6,d+1,M.roof,x,h+0.3,z);
+  for(let f=0;f<Math.floor(h/3);f++){ box(w-2,1,.2,M.glass,x,f*3+1.6,z+d/2+.1); }
+}
+// 北侧楼群
+for(let i=0;i<6;i++){ apt(-150+i*58,150,34,22+ (i%3)*5,22,0x9fb6c4); }
+// 东西两侧
+for(let i=0;i<5;i++){ apt(-150, 80-i*55,22,18+(i%2)*6,30,0xc4a98f); apt(150,80-i*55,22,18+(i%2)*6,30,0xa9b8c9); }
+// 南侧楼群（马路对面）
+for(let i=0;i<6;i++){ apt(-150+i*58,-160,36,20+(i%3)*4,24,0xb7a48f); }
+
+// 停放车辆（路边）
+function car(x,z,ry,color){
+  const g=new THREE.Group();
+  const body=box2(3.6,1.1,1.7,new THREE.MeshLambertMaterial({color})); body.position.y=0.9; g.add(body);
+  const top=box2(2,0.9,1.5,M.glass); top.position.set(-0.2,1.9,0); g.add(top);
+  g.position.set(x,0,z); g.rotation.y=ry; scene.add(g);
+  colliders.push({x1:x-2.2,x2:x+2.2,z1:z-1.4,z2:z+1.4});
+}
+function box2(w,h,d,mat){ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat); m.castShadow=true; return m; }
+[[-120,-100,0x3b7be0],[-80,-100,0xe04b4b],[90,-100,0x666],[-150,-110,0x222],
+ [120,-100,0x7bc043],[-40,-110,0xe0a03b],[160,-110,0xb06be0]].forEach(c=>car(c[0],c[1],0,c[2]));
+
+/* ============================================================
+   玩家「卡痰」：黄色球体 + 上传人脸贴图
+============================================================ */
+const player=new THREE.Group();
+scene.add(player);
+
+// 纯黄色球体 + 人脸贴图
+const body=new THREE.Mesh(new THREE.SphereGeometry(1.15,28,22),new THREE.MeshLambertMaterial({color:0xffd233}));
+body.position.y=1.15; body.castShadow=true; player.add(body);
+
+// 人脸贴图板（贴在球体正面）
+let faceMesh=null;
+const faceImg=document.getElementById('faceRef');
+const faceTex=new THREE.TextureLoader().load(faceImg.src,()=>{ faceTex.colorSpace=THREE.SRGBColorSpace; });
+faceMesh=new THREE.Mesh(new THREE.CircleGeometry(.66,32),new THREE.MeshLambertMaterial({map:faceTex,transparent:true}));
+faceMesh.position.set(0,1.15,1.16); player.add(faceMesh);
+
+/* ============================================================
+   NPC：老师 / 同学 / 保安 / 路人
+============================================================ */
+const npcs=[];
+const NPC_STYLE={
+  teacher:{color:0x5b7fb8,hat:false,scale:1.05},
+  student:{color:0xe88a4b,hat:false,scale:.85},
+  guard:{color:0x3a3f47,hat:true,scale:1.0},
+  passer:{color:0x9b7bb0,hat:false,scale:1.0},
+};
+function makeNPC(type,x,z){
+  const st=NPC_STYLE[type];
+  const g=new THREE.Group();
+  const bodyM=new THREE.Mesh(new THREE.CapsuleGeometry(.35,1.0,6,10),new THREE.MeshLambertMaterial({color:st.color}));
+  bodyM.position.y=1.1; bodyM.castShadow=true; g.add(bodyM);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.36,14,12),new THREE.MeshLambertMaterial({color:0xf0c8a0}));
+  head.position.y=2.05; head.castShadow=true; g.add(head);
+  // 简单头发
+  const hair=new THREE.Mesh(new THREE.SphereGeometry(.37,14,10,0,Math.PI*2,0,Math.PI/2.2),new THREE.MeshLambertMaterial({color:0x2a2a2a}));
+  hair.position.y=2.18; g.add(hair);
+  if(st.hat){ const cap=new THREE.Mesh(new THREE.CylinderGeometry(.38,.42,.25,12),new THREE.MeshLambertMaterial({color:0x222})); cap.position.y=2.45; g.add(cap); }
+  g.position.set(x,0,z); g.scale.setScalar(st.scale);
+  scene.add(g);
+  const n={group:g,type,state:'walk',tx:0,tz:0,vx:0,vz:0,stun:0,alert:0,alertT:0,speed:type==='guard'?3.2:1.6,
+    homeX:x,homeZ:z,face:null,wander:Math.random()*3};
+  pickWander(n);
+  npcs.push(n);
+  return n;
+}
+function pickWander(n){
+  // 在校园/街道范围内随机游走点
+  const inCampus=Math.abs(n.homeX)<72 && Math.abs(n.homeZ)<72;
+  const cx=inCampus?0:-100, cz=inCampus?0:-100;
+  const r=inCampus?55:90;
+  const a=Math.random()*Math.PI*2;
+  n.tx=cx+Math.cos(a)*r; n.tz=cz+Math.sin(a)*r;
+}
+// 生成 NPC：校园里老师同学，街道上保安路人
+for(let i=0;i<14;i++) makeNPC('teacher',(Math.random()*120-60),(Math.random()*110-60));
+for(let i=0;i<16;i++) makeNPC('student',(Math.random()*120-60),(Math.random()*110-60));
+for(let i=0;i<6;i++) makeNPC('guard',(Math.random()*80-40),-100+(Math.random()*20-10));
+for(let i=0;i<10;i++) makeNPC('passer',(Math.random()*360-180),-112+Math.random()*24);
+
+/* ============================================================
+   收集物：发光作业本
+============================================================ */
+const pickups=[];
+const pickupSpots=[[0,-28],[-30,40],[30,40],[-55,-55],[55,-55],[-120,-100],[120,-100],[0,-150]];
+pickupSpots.forEach(([x,z])=>{
+  const g=new THREE.Group();
+  const book=new THREE.Mesh(new THREE.BoxGeometry(.6,.8,.12),new THREE.MeshLambertMaterial({color:0xffe14d,emissive:0xaa8800,emissiveIntensity:.6}));
+  book.castShadow=true; g.add(book);
+  const glow=new THREE.PointLight(0xffe14d,1,6); glow.position.y=1; g.add(glow);
+  g.position.set(x,1,z); scene.add(g);
+  pickups.push({group:g,x,z,taken:false});
+});
+
+/* ============================================================
+   大粘痰技能
+============================================================ */
+const slimes=[];
+let cd=0; const CD_MAX=1.6;
+function throwSlime(){
+  if(cd>0) return;
+  cd=CD_MAX;
+  const dir=new THREE.Vector3(); camera.getWorldDirection(dir);
+  dir.y=0; dir.normalize();
+  const g=new THREE.Group();
+  const core=new THREE.Mesh(new THREE.SphereGeometry(.32,10,10),new THREE.MeshLambertMaterial({color:0x7ec850,transparent:true,opacity:.85}));
+  g.add(core);
+  // 鼻涕滴
+  for(let i=0;i<4;i++){ const d=new THREE.Mesh(new THREE.SphereGeometry(.1,6,6),new THREE.MeshLambertMaterial({color:0x9bd86a,transparent:true,opacity:.8})); d.position.set((Math.random()-.5)*.5,(Math.random()-.5)*.5,(Math.random()-.5)*.5); g.add(d);}
+  g.position.copy(player.position).add(new THREE.Vector3(dir.x*1.2,1.6,dir.z*1.2));
+  scene.add(g);
+  slimes.push({group:g,vel:dir.clone().multiplyScalar(16).add(new THREE.Vector3(0,3.5,0)),life:3});
+}
+
+/* ============================================================
+   输入 & 视角（指针锁定第三人称）
+============================================================ */
+const keys={};
+let yaw=Math.PI, pitch=.28, locked=false;
+const startScreen=document.getElementById('startScreen');
+const endScreen=document.getElementById('endScreen');
+document.getElementById('startBtn').onclick=()=>{ startScreen.classList.add('hidden'); try{ renderer.domElement.requestPointerLock(); }catch(e){} };
+document.getElementById('retryBtn').onclick=()=>{ resetGame(); endScreen.style.display='none'; try{ renderer.domElement.requestPointerLock(); }catch(e){} };
+document.addEventListener('pointerlockchange',()=>{ locked=document.pointerLockElement===renderer.domElement; });
+document.addEventListener('mousemove',e=>{ if(!locked)return; yaw-=e.movementX*.0022; pitch-=e.movementY*.0018; pitch=Math.max(-.25,Math.min(.9,pitch)); });
+// 长按瞄准（播 heer），松手发射（播 tui）
+const aimSnd=document.getElementById('aimSnd'), fireSnd=document.getElementById('fireSnd');
+let aiming=false;
+function startAim(){ if(cd>0||aiming) return; aiming=true; document.body.classList.add('aiming'); const sb=document.getElementById('slimeBtn'); if(sb) sb.classList.add('aiming'); aimSnd.currentTime=0; aimSnd.play().catch(()=>{}); }
+function releaseFire(){ if(!aiming) return; aiming=false; document.body.classList.remove('aiming'); const sb=document.getElementById('slimeBtn'); if(sb) sb.classList.remove('aiming'); aimSnd.pause(); aimSnd.currentTime=0; fireSnd.currentTime=0; fireSnd.play().catch(()=>{}); throwSlime(); }
+document.addEventListener('mousedown',e=>{ if(e.button===0 && startScreen.classList.contains('hidden')) startAim(); });
+document.addEventListener('mouseup',()=>releaseFire());
+document.addEventListener('keydown',e=>{ keys[e.code]=true; if(e.code==='Space'){ e.preventDefault(); startAim(); } if(e.code==='KeyC') jump(); });
+document.addEventListener('keyup',e=>{ keys[e.code]=false; if(e.code==='Space') releaseFire(); });
+/* ===== 触屏控制：左下摇杆移动 · 右下甩痰 · 右侧拖动转视角 ===== */
+const joy={active:false,id:null,x:0,y:0};
+let camTouch=null;
+const joyBase=document.getElementById('joyBase'), joyKnob=document.getElementById('joyKnob');
+const slimeBtn=document.getElementById('slimeBtn'), jumpBtn=document.getElementById('jumpBtn');
+function setJoy(t){
+  const r=joyBase.getBoundingClientRect();
+  let dx=t.clientX-(r.left+r.width/2), dy=t.clientY-(r.top+r.height/2);
+  const max=44, d=Math.hypot(dx,dy);
+  if(d>max){dx=dx/d*max;dy=dy/d*max;}
+  joy.x=dx/max; joy.y=dy/max;
+  joyKnob.style.transform=`translate(${dx}px,${dy}px)`;
+}
+const isTouch = ('ontouchstart' in window || navigator.maxTouchPoints>0 || /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent) || innerWidth<820);
+if(isTouch){
+  document.body.classList.add('touch');
+  joyBase.addEventListener('touchstart',e=>{e.preventDefault(); const t=e.changedTouches[0]; joy.active=true; joy.id=t.identifier; setJoy(t);},{passive:false});
+  joyBase.addEventListener('touchmove',e=>{e.preventDefault(); for(const t of e.changedTouches) if(t.identifier===joy.id) setJoy(t);},{passive:false});
+  const joyEnd=e=>{ for(const t of e.changedTouches){ if(t.identifier===joy.id){joy.active=false;joy.x=0;joy.y=0;joyKnob.style.transform='translate(0,0)';} if(camTouch&&t.identifier===camTouch.id)camTouch=null; } };
+  joyBase.addEventListener('touchend',joyEnd); joyBase.addEventListener('touchcancel',joyEnd);
+  slimeBtn.addEventListener('touchstart',e=>{e.preventDefault(); startAim();},{passive:false});
+  slimeBtn.addEventListener('touchend',e=>{e.preventDefault(); releaseFire();},{passive:false});
+  slimeBtn.addEventListener('touchcancel',()=>releaseFire());
+  jumpBtn.addEventListener('touchstart',e=>{e.preventDefault(); jump();},{passive:false});
+  document.addEventListener('touchstart',e=>{
+    for(const t of e.changedTouches){
+      if(t.target===joyBase||joyBase.contains(t.target)||t.target===slimeBtn||t.target===jumpBtn) continue;
+      if(camTouch===null) camTouch={id:t.identifier,lx:t.clientX,ly:t.clientY};
+    }
+  });
+  document.addEventListener('touchmove',e=>{
+    for(const t of e.changedTouches){
+      if(camTouch&&t.identifier===camTouch.id){
+        yaw-=(t.clientX-camTouch.lx)*.0055;
+        pitch-=(t.clientY-camTouch.ly)*.0045;
+        pitch=Math.max(-.25,Math.min(.9,pitch));
+        camTouch.lx=t.clientX; camTouch.ly=t.clientY;
+      }
+    }
+  });
+  document.addEventListener('touchend',joyEnd);
+  document.addEventListener('touchcancel',joyEnd);
+}
+
+let vy=0, onGround=true;
+function jump(){ if(onGround){ vy=6; onGround=false; } }
+
+/* ============================================================
+   游戏状态
+============================================================ */
+let hp=100, stars=0, hits=0, picked=0, crimeTimer=0, hurtCd=0;
+const hpFill=document.getElementById('healthFill');
+const starEl=document.getElementById('stars');
+const hitN=document.getElementById('hitN');
+const pickN=document.getElementById('pickN');
+const cdFill=document.getElementById('cdFill');
+const toast=document.getElementById('toast');
+let toastTimer=0;
+function showToast(t){ toast.textContent=t; toast.style.opacity=1; toastTimer=1.6; }
+
+function resetGame(){
+  hp=100; stars=0; hits=0; picked=0; crimeTimer=0; cd=0;
+  player.position.set(0,0,-66);
+  yaw=Math.PI; pitch=.32;
+  pickups.forEach(p=>{ p.taken=false; p.group.visible=true; });
+  npcs.forEach(n=>{ n.state='walk'; n.stun=0; n.alert=0; n.group.position.set(n.homeX,0,n.homeZ); if(n.face){ n.group.remove(n.face); n.face=null;} });
+  updateHUD();
+}
+
+/* ============================================================
+   碰撞：玩家推离建筑
+============================================================ */
+function collide(pos,r){
+  for(const c of colliders){
+    // 圆形 vs AABB 推挤
+    const nx=Math.max(c.x1,Math.min(pos.x,c.x2));
+    const nz=Math.max(c.z1,Math.min(pos.z,c.z2));
+    const dx=pos.x-nx, dz=pos.z-nz;
+    const d=Math.hypot(dx,dz);
+    if(d<r && d>0.0001){ pos.x=nx+dx/d*r; pos.z=nz+dz/d*r; }
+    else if(d===0){ pos.x+=r; }
+  }
+  // 世界边界
+  pos.x=Math.max(-225,Math.min(225,pos.x));
+  pos.z=Math.max(-225,Math.min(225,pos.z));
+}
+
+/* ============================================================
+   主循环
+============================================================ */
+const clock=new THREE.Clock();
+function updateHUD(){
+  hpFill.style.width=hp+'%';
+  hpFill.style.background= hp>50?'linear-gradient(90deg,#39e75f,#9be15d)':hp>25?'linear-gradient(90deg,#ffb347,#ff8a2b)':'linear-gradient(90deg,#ff5a5a,#d8241c)';
+  starEl.textContent='★'.repeat(Math.round(stars))+'☆'.repeat(5-Math.round(stars));
+  hitN.textContent=hits; pickN.textContent=picked;
+  cdFill.style.width=(100-cd/CD_MAX*100)+'%';
+}
+
+function loop(){
+  requestAnimationFrame(loop);
+  const dt=Math.min(clock.getDelta(),0.05);
+  if(cd>0) cd=Math.max(0,cd-dt);
+  if(toastTimer>0){ toastTimer-=dt; if(toastTimer<=0) toast.style.opacity=0; }
+  if(hurtCd>0) hurtCd-=dt;
+
+  // ---- 移动（无需指针锁定，WASD 直接生效）----
+  const sprint=keys['ShiftLeft']||keys['ShiftRight']?1.7:1;
+  const spd=6*sprint;
+  const f=new THREE.Vector3(); camera.getWorldDirection(f); f.y=0; f.normalize();
+  const r=new THREE.Vector3().crossVectors(f,new THREE.Vector3(0,1,0)).normalize();
+  const wish=new THREE.Vector3();
+  if(keys['KeyW'])wish.add(f); if(keys['KeyS'])wish.sub(f);
+  if(keys['KeyA'])wish.sub(r); if(keys['KeyD'])wish.add(r);
+  if(joy.active){ wish.addScaledVector(f,-joy.y); wish.addScaledVector(r,joy.x); }
+  if(wish.lengthSq()>0){
+    wish.normalize().multiplyScalar(spd*dt);
+    player.position.x+=wish.x; player.position.z+=wish.z;
+    player.rotation.y=Math.atan2(wish.x,wish.z);
+  }
+  // 跳跃/重力
+  if(!onGround){ vy-=18*dt; player.position.y+=vy*dt; if(player.position.y<=0){ player.position.y=0; onGround=true; vy=0; } }
+  collide(player.position,0.7);
+
+  // ---- 粘痰飞行 ----
+  for(let i=slimes.length-1;i>=0;i--){
+    const s=slimes[i];
+    s.vel.y-=9*dt;
+    s.group.position.addScaledVector(s.vel,dt);
+    s.life-=dt;
+    let hitNpc=false;
+    for(const n of npcs){
+      if(n.stun>0||n.face) continue;
+      const d=s.group.position.distanceTo(new THREE.Vector3(n.group.position.x,1.8,n.group.position.z));
+      if(d<1.1){ stickSlime(n,s); hitNpc=true; break; }
+    }
+    if(hitNpc||s.life<=0||s.group.position.y<0.05){ scene.remove(s.group); slimes.splice(i,1); }
+  }
+
+  // ---- NPC 行为 ----
+  for(const n of npcs){
+    if(n.stun>0){ n.stun-=dt; continue; }
+    const distP=Math.hypot(player.position.x-n.group.position.x,player.position.z-n.group.position.z);
+    if(n.alert>0){
+      n.alertT-=dt; if(n.alertT<=0){ n.alert=0; continue; }
+      // 追玩家
+      const dx=player.position.x-n.group.position.x, dz=player.position.z-n.group.position.z;
+      const d=Math.hypot(dx,dz)||1;
+      n.group.position.x+=dx/d*n.speed*dt;
+      n.group.position.z+=dz/d*n.speed*dt;
+      n.group.rotation.y=Math.atan2(dx,dz);
+      if(distP<1.6 && hurtCd<=0){
+        hp-=8; hurtCd=.8; showToast('被抓住啦！-8 血'); updateHUD();
+        if(hp<=0){ gameOver(); }
+      }
+    } else {
+      // 漫游
+      const dx=n.tx-n.group.position.x, dz=n.tz-n.group.position.z;
+      const d=Math.hypot(dx,dz);
+      if(d<1){ pickWander(n); }
+      else{ n.group.position.x+=dx/d*n.speed*.5*dt; n.group.position.z+=dz/d*n.speed*.5*dt; n.group.rotation.y=Math.atan2(dx,dz); }
+    }
+  }
+
+  // ---- 通缉星：随时间消退 ----
+  if(crimeTimer>0){ crimeTimer-=dt; if(crimeTimer<=0 && stars>0){ stars=Math.max(0,stars-.5); crimeTimer=6; } }
+  // 高星刷新保安追击
+  npcs.forEach(n=>{ if(n.type==='guard' && stars>=2 && n.alert===0){ n.alert=1; n.alertT=8; } });
+
+  // ---- 收集物 ----
+  for(const p of pickups){
+    if(p.taken) continue;
+    p.group.rotation.y+=dt*2;
+    if(Math.hypot(p.x-player.position.x,p.z-player.position.z)<1.6){
+      p.taken=true; p.group.visible=false; picked++; showToast('捡到作业本 +1！'); updateHUD();
+      if(picked===8) showToast('全部集齐！校园霸主！');
+    }
+  }
+
+  // ---- 相机第三人称跟随 ----
+  const camDist=9.5;
+  const cx=player.position.x-Math.sin(yaw)*camDist*Math.cos(pitch);
+  const cz=player.position.z-Math.cos(yaw)*camDist*Math.cos(pitch);
+  const cy=player.position.y+3.0+Math.sin(pitch)*camDist;
+  camera.position.lerp(new THREE.Vector3(cx,cy,cz),.12);
+  camera.lookAt(player.position.x,player.position.y+1.8,player.position.z);
+
+  updateHUD();
+  drawMinimap();
+  renderer.render(scene,camera);
+}
+
+function stickSlime(n,s){
+  hits++;
+  n.stun=2.2; n.alert=1; n.alertT=12; // 被糊脸后报警并追
+  stars=Math.min(5,stars+.5); crimeTimer=10;
+  // 脸上糊一块绿痰
+  const blob=new THREE.Group();
+  const b1=new THREE.Mesh(new THREE.SphereGeometry(.42,10,10),new THREE.MeshLambertMaterial({color:0x6fbf3f,transparent:true,opacity:.9}));
+  b1.scale.set(1,.9,.6); blob.add(b1);
+  for(let i=0;i<5;i++){ const d=new THREE.Mesh(new THREE.SphereGeometry(.12,6,6),new THREE.MeshLambertMaterial({color:0x8fd856,transparent:true,opacity:.9})); d.position.set((Math.random()-.5)*.5,-.25-Math.random()*.2,(Math.random()-.5)*.3); blob.add(d);}
+  blob.position.set(0,2.05,.3);
+  n.group.add(blob); n.face=blob;
+  showToast('糊脸成功！+通缉');
+}
+
+function gameOver(){
+  endScreen.style.display='flex';
+  document.getElementById('endScore').textContent=`命中 ${hits} 次 · 收集作业本 ${picked}/8 · 最高通缉 ${Math.round(stars)} 星`;
+  document.exitPointerLock();
+}
+
+/* ============================================================
+   小地图
+============================================================ */
+const mm=document.getElementById('minimap').getContext('2d');
+const MAP=450, MM=168, SCALE=MM/MAP;
+function drawMinimap(){
+  mm.clearRect(0,0,MM,MM);
+  mm.fillStyle='rgba(30,60,40,.6)'; mm.fillRect(0,0,MM,MM);
+  const ox=MM/2-player.position.x*SCALE, oz=MM/2-player.position.z*SCALE;
+  // 道路
+  mm.fillStyle='#3a3d42'; mm.fillRect(ox+(-230)*SCALE,oz+(-108)*SCALE,460*SCALE,16*SCALE);
+  // 校园围墙
+  mm.strokeStyle='#fff'; mm.lineWidth=2; mm.strokeRect(ox-75*SCALE,oz-75*SCALE,150*SCALE,150*SCALE);
+  // 建筑
+  mm.fillStyle='#d8c8a0';
+  [[0,48,86,14],[-38,18,24,16],[38,18,26,18]].forEach(b=>{ mm.fillRect(ox+(b[0]-b[2]/2)*SCALE,oz+(b[1]-b[3]/2)*SCALE,b[2]*SCALE,b[3]*SCALE); });
+  // 收集物
+  pickups.forEach(p=>{ if(!p.taken){ mm.fillStyle='#ffe14d'; mm.beginPath(); mm.arc(ox+p.x*SCALE,oz+p.z*SCALE,3,0,7); mm.fill(); }});
+  // NPC
+  npcs.forEach(n=>{
+    mm.fillStyle=n.alert>0?'#ff4b4b':(n.stun>0?'#888':'#7fd0ff');
+    mm.beginPath(); mm.arc(ox+n.group.position.x*SCALE,oz+n.group.position.z*SCALE,2.5,0,7); mm.fill();
+  });
+  // 玩家三角
+  mm.save(); mm.translate(ox+player.position.x*SCALE,oz+player.position.z*SCALE); mm.rotate(Math.atan2(Math.sin(yaw),Math.cos(yaw)));
+  mm.fillStyle='#ffd233'; mm.beginPath(); mm.moveTo(0,-6); mm.lineTo(4,5); mm.lineTo(-4,5); mm.closePath(); mm.fill(); mm.restore();
+}
+
+resetGame();
+loop();
+</script>
+</body>
+</html>
